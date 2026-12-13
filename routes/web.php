@@ -59,6 +59,25 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/modul', [Admin\DashboardController::class, 'modul'])->name('modul');
         Route::get('/pembayaran', [Admin\PembayaranController::class, 'edit'])->name('pembayaran');
         Route::put('/pembayaran', [Admin\PembayaranController::class, 'update'])->name('pembayaran.update');
+
+        // Kelola admin (pemilik & petugas) -- khusus pemilik.
+        Route::middleware('pemilik')->group(function () {
+            Route::resource('pengguna', Admin\PenggunaController::class)
+                ->except('show')
+                ->parameters(['pengguna' => 'pengguna']);
+        });
         Route::put('/modul/{modulTes:id}', [Admin\DashboardController::class, 'updateModul'])->name('modul.update');
+
+        // Kelola soal (butir pertanyaan) tiap modul tes.
+        Route::prefix('modul/{modul}/pertanyaan')->name('modul.pertanyaan.')->group(function () {
+            Route::get('/', [Admin\PertanyaanController::class, 'index'])->name('index');
+            Route::get('/tambah', [Admin\PertanyaanController::class, 'create'])->name('create');
+            Route::post('/', [Admin\PertanyaanController::class, 'store'])->name('store');
+            Route::get('/{pertanyaan}/ubah', [Admin\PertanyaanController::class, 'edit'])->name('edit');
+            Route::put('/{pertanyaan}', [Admin\PertanyaanController::class, 'update'])->name('update');
+            Route::delete('/{pertanyaan}', [Admin\PertanyaanController::class, 'destroy'])->name('destroy');
+            Route::post('/{pertanyaan}/naik', [Admin\PertanyaanController::class, 'naik'])->name('naik');
+            Route::post('/{pertanyaan}/turun', [Admin\PertanyaanController::class, 'turun'])->name('turun');
+        });
     });
 });

@@ -16,6 +16,7 @@
         </div>
         <label class="centang" style="margin-bottom:14px"><input type="checkbox" name="aktif" value="1" @checked($m->aktif)> Aktif (tampil di situs)</label>
         <button class="tombol tombol-utama tombol-kecil">Simpan</button>
+        <a href="{{ route('admin.modul.pertanyaan.index', $m) }}" class="tombol tombol-garis tombol-kecil" style="margin-left:6px">Kelola soal</a>
         <a href="{{ route('tes.show', $m) }}" target="_blank" class="kecil" style="margin-left:10px">Lihat tes</a>
     </form>
 @endforeach

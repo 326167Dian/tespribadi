@@ -11,7 +11,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->alias(['admin' => \App\Http\Middleware\PastikanAdmin::class]);
+        $middleware->alias([
+            'admin' => \App\Http\Middleware\PastikanAdmin::class,
+            'pemilik' => \App\Http\Middleware\PastikanPemilik::class,
+        ]);
         // Hub QRIS meneruskan notifikasi server-ke-server tanpa token CSRF
         // (diautentikasi dengan X-Branch-Key, status dikonfirmasi ulang ke hub).
         $middleware->validateCsrfTokens(except: ['webhooks/hub-qris/*']);

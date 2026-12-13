@@ -21,6 +21,8 @@ class DatabaseSeeder extends Seeder
                 'email' => $email,
                 'password' => $password,
                 'is_admin' => true,
+                'peran' => User::PEMILIK,
+                'aktif' => true,
             ]);
             if (! env('ADMIN_PASSWORD')) {
                 $this->command?->warn("Akun admin dibuat: {$email} / {$password}  (simpan dan segera ganti)");

@@ -31,9 +31,9 @@ Artisan::command('admin:atur', function () {
         ?? User::where('is_admin', true)->orderBy('id')->first()
         ?? new User(['name' => 'Administrator']);
 
-    $user->forceFill(['email' => $email, 'password' => $password, 'is_admin' => true])->save();
+    $user->forceFill(['email' => $email, 'password' => $password, 'is_admin' => true, 'peran' => User::PEMILIK, 'aktif' => true])->save();
 
-    $this->info("Akun admin siap. Login di /admin/login dengan email {$email}.");
+    $this->info("Akun pemilik siap. Login di /admin/login dengan email {$email}.");
 
     return 0;
 })->purpose('Buat atau ubah email & password akun admin');

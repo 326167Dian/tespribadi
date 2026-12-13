@@ -19,6 +19,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Hak akses admin: 'pemilik' untuk aksi yang tidak boleh dilakukan petugas (mis. menghapus data).
+        \Illuminate\Support\Facades\Gate::define('pemilik', fn (\App\Models\User $user) => $user->pemilik());
+
         // Pembatas permintaan per fungsi (penghitung terpisah per rute & IP).
         $batas = [
             'tes' => 20, 'bayar' => 10, 'bukti' => 6, 'status' => 60, 'webhook' => 120,

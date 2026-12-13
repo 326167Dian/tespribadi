@@ -20,8 +20,9 @@ class AuthController extends Controller
             'password' => ['required'],
         ]);
 
-        if (Auth::attempt($kredensial + ['is_admin' => true], $request->boolean('ingat'))) {
+        if (Auth::attempt($kredensial + ['is_admin' => true, 'aktif' => true], $request->boolean('ingat'))) {
             $request->session()->regenerate();
+            $request->user()->forceFill(['terakhir_masuk_at' => now()])->save();
 
             return redirect()->intended(route('admin.dashboard'));
         }

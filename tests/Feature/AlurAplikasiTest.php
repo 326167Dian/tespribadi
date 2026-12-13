@@ -7,6 +7,7 @@ use App\Mail\LaporanSiap;
 use App\Models\ModulTes;
 use App\Models\Order;
 use App\Models\Pengaturan;
+use App\Models\Pertanyaan;
 use App\Models\SesiTes;
 use App\Models\User;
 use Database\Seeders\ModulTesSeeder;
@@ -410,12 +411,87 @@ class AlurAplikasiTest extends TestCase
         $this->post('/masuk', ['login' => 'adm', 'password' => 'rahasia123'])->assertSessionHasErrors('login');
     }
 
+    public function test_kelola_admin_pemilik_dan_petugas(): void
+    {
+        $pemilik = User::create(['name' => 'Pak Pemilik', 'username' => 'pemilik1', 'email' => 'pemilik1@uji.id', 'password' => 'rahasia123', 'is_admin' => true, 'peran' => 'pemilik']);
+
+        // Pemilik melihat menu & daftar admin.
+        $this->actingAs($pemilik)->get('/admin')->assertSee('Admin &amp; Petugas', false);
+        $this->actingAs($pemilik)->get('/admin/pengguna')->assertOk()->assertSee('Pak Pemilik');
+        $this->actingAs($pemilik)->get('/admin/pengguna/create')->assertOk();
+
+        // Validasi.
+        $this->actingAs($pemilik)->post('/admin/pengguna', ['name' => '', 'username' => 'pemilik1', 'email' => 'pemilik1@uji.id', 'peran' => 'raja', 'password' => 'pendek', 'password_confirmation' => 'beda'])
+            ->assertSessionHasErrors(['name', 'username', 'email', 'peran', 'password']);
+
+        // Buat petugas.
+        $this->actingAs($pemilik)->post('/admin/pengguna', ['name' => 'Bu Petugas', 'username' => 'Petugas1', 'email' => 'PETUGAS1@uji.id', 'no_hp' => '081211112222', 'peran' => 'petugas', 'aktif' => '1', 'password' => 'Petugas123', 'password_confirmation' => 'Petugas123'])
+            ->assertRedirect('/admin/pengguna');
+        $petugas = User::where('username', 'petugas1')->first();
+        $this->assertTrue($petugas->is_admin);
+        $this->assertSame('petugas', $petugas->peran);
+        $this->assertSame('petugas1@uji.id', $petugas->email);
+        $this->assertFalse($petugas->pemilik());
+
+        // Petugas bisa login admin & operasional, tapi tidak bisa kelola admin.
+        auth()->logout();
+        $this->post('/admin/login', ['email' => 'petugas1@uji.id', 'password' => 'Petugas123'])->assertRedirect('/admin');
+        $this->assertNotNull($petugas->fresh()->terakhir_masuk_at);
+        $this->get('/admin')->assertOk()->assertDontSee('Admin &amp; Petugas', false);
+        $this->get('/admin/order')->assertOk();
+        $this->get('/admin/pengguna')->assertRedirect('/admin');
+        $this->post('/admin/pengguna', ['name' => 'X'])->assertRedirect('/admin');
+        $this->delete("/admin/pengguna/{$pemilik->id}")->assertRedirect('/admin');
+        $this->assertNotNull($pemilik->fresh());
+        $this->post('/admin/logout');
+
+        // Pemilik mengubah petugas (tanpa ganti password) lalu menonaktifkannya.
+        $this->actingAs($pemilik)->put("/admin/pengguna/{$petugas->id}", ['name' => 'Bu Petugas Baru', 'username' => 'petugas1', 'email' => 'petugas1@uji.id', 'peran' => 'petugas'])
+            ->assertRedirect('/admin/pengguna');
+        $this->assertSame('Bu Petugas Baru', $petugas->fresh()->name);
+        $this->assertFalse($petugas->fresh()->aktif);
+        auth()->logout();
+        $this->post('/admin/login', ['email' => 'petugas1@uji.id', 'password' => 'Petugas123'])->assertSessionHasErrors('email');
+
+        // Petugas yang sedang login lalu dinonaktifkan langsung dikeluarkan.
+        $petugas->forceFill(['aktif' => true])->save();
+        $this->post('/admin/login', ['email' => 'petugas1@uji.id', 'password' => 'Petugas123']);
+        $petugas->forceFill(['aktif' => false])->save();
+        $this->get('/admin')->assertRedirect('/admin/login');
+        $this->assertGuest();
+
+        // Pengaman: tidak bisa menurunkan/nonaktifkan/hapus diri sendiri, dan pemilik aktif terakhir tetap ada.
+        $this->actingAs($pemilik)->put("/admin/pengguna/{$pemilik->id}", ['name' => 'Pak Pemilik', 'username' => 'pemilik1', 'email' => 'pemilik1@uji.id', 'peran' => 'petugas', 'aktif' => '1'])
+            ->assertSessionHas('error');
+        $this->assertSame('pemilik', $pemilik->fresh()->peran);
+        $this->actingAs($pemilik)->delete("/admin/pengguna/{$pemilik->id}")->assertSessionHas('error');
+        $this->assertNotNull($pemilik->fresh());
+
+        $pemilik2 = User::create(['name' => 'Pemilik Dua', 'username' => 'pemilik2', 'email' => 'p2@uji.id', 'password' => 'rahasia123', 'is_admin' => true, 'peran' => 'pemilik', 'aktif' => true]);
+        $this->actingAs($pemilik)->put("/admin/pengguna/{$pemilik2->id}", ['name' => 'Pemilik Dua', 'username' => 'pemilik2', 'email' => 'p2@uji.id', 'peran' => 'petugas', 'aktif' => '1'])->assertSessionHasNoErrors();
+        $this->assertSame('petugas', $pemilik2->fresh()->peran);
+
+        // Ganti password lewat form ubah.
+        $this->actingAs($pemilik)->put("/admin/pengguna/{$pemilik2->id}", ['name' => 'Pemilik Dua', 'username' => 'pemilik2', 'email' => 'p2@uji.id', 'peran' => 'petugas', 'aktif' => '1', 'password' => 'BaruBanget9', 'password_confirmation' => 'BaruBanget9']);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('BaruBanget9', $pemilik2->fresh()->password));
+
+        // Hapus petugas.
+        $this->actingAs($pemilik)->delete("/admin/pengguna/{$petugas->id}")->assertRedirect('/admin/pengguna');
+        $this->assertNull($petugas->fresh());
+
+        // Akun pelanggan tidak bisa diakses lewat menu ini.
+        $pelanggan = User::create(['name' => 'Pelanggan', 'username' => 'pel', 'email' => 'pel@uji.id', 'password' => 'rahasia123']);
+        $this->actingAs($pemilik)->get("/admin/pengguna/{$pelanggan->id}/edit")->assertNotFound();
+        $this->actingAs($pemilik)->delete("/admin/pengguna/{$pelanggan->id}")->assertNotFound();
+        $this->assertNotNull($pelanggan->fresh());
+    }
+
     public function test_admin(): void
     {
         Mail::fake();
         Storage::fake('local');
         $this->palsukanHub('pending');
-        $admin = User::create(['name' => 'Admin', 'email' => 'admin@uji.id', 'password' => 'rahasia123', 'is_admin' => true]);
+        $admin = User::create(['name' => 'Admin', 'email' => 'admin@uji.id', 'password' => 'rahasia123', 'is_admin' => true, 'peran' => 'pemilik']);
         $biasa = User::create(['name' => 'B', 'email' => 'b@uji.id', 'password' => 'rahasia123']);
 
         $this->get('/admin')->assertRedirect('/admin/login');
@@ -443,6 +519,48 @@ class AlurAplikasiTest extends TestCase
         $this->assertSame(35000, $m->fresh()->harga);
         $this->assertFalse($m->fresh()->aktif);
         $this->get('/tes/kekuatan-karakter')->assertNotFound();
+
+        // Kelola soal: modul kepribadian (pakai kutub) dan modul area biasa (pakai terbalik).
+        $kepribadian = ModulTes::where('kode', 'kepribadian')->first();
+        $this->actingAs($admin)->get("/admin/modul/{$kepribadian->slug}/pertanyaan")->assertOk()->assertSee('Saya lebih bersemangat');
+        $this->actingAs($admin)->get("/admin/modul/{$kepribadian->slug}/pertanyaan/tambah")->assertOk();
+        $this->actingAs($admin)->post("/admin/modul/{$kepribadian->slug}/pertanyaan", ['dimensi' => 'EI', 'kutub' => 'X', 'urutan' => 1, 'teks' => 'uji'])
+            ->assertSessionHasErrors('kutub');
+        $this->actingAs($admin)->post("/admin/modul/{$kepribadian->slug}/pertanyaan", ['dimensi' => 'EI', 'kutub' => 'E', 'urutan' => 99, 'teks' => 'Saya senang keramaian uji.', 'aktif' => '1'])
+            ->assertRedirect("/admin/modul/{$kepribadian->slug}/pertanyaan");
+        $baru = Pertanyaan::where('teks', 'Saya senang keramaian uji.')->first();
+        $this->assertSame('EI', $baru->dimensi);
+        $this->assertSame('E', $baru->kutub);
+        $this->assertFalse($baru->terbalik);
+
+        $this->actingAs($admin)->put("/admin/modul/{$kepribadian->slug}/pertanyaan/{$baru->id}", ['dimensi' => 'SN', 'kutub' => 'S', 'urutan' => 99, 'teks' => 'Diubah.'])
+            ->assertRedirect();
+        $this->assertSame('SN', $baru->fresh()->dimensi);
+
+        // Naik/turun: soal baru (urutan tertinggi) naik seharusnya menukar posisi dengan tetangganya.
+        $urutanBaru = $baru->fresh()->urutan;
+        $tetangga = $kepribadian->pertanyaan()->where('urutan', '<', $urutanBaru)->orderByDesc('urutan')->first();
+        $urutanTetangga = $tetangga->urutan;
+        $this->actingAs($admin)->post("/admin/modul/{$kepribadian->slug}/pertanyaan/{$baru->id}/naik")->assertRedirect();
+        $this->assertSame($urutanBaru, $tetangga->fresh()->urutan);
+        $this->assertSame($urutanTetangga, $baru->fresh()->urutan);
+
+        $this->actingAs($admin)->delete("/admin/modul/{$kepribadian->slug}/pertanyaan/{$baru->id}")->assertRedirect();
+        $this->assertNull(Pertanyaan::find($baru->id));
+
+        // Modul tanpa kutub (pakai 'terbalik').
+        $purpose = ModulTes::where('kode', 'purpose')->first();
+        $this->actingAs($admin)->post("/admin/modul/{$purpose->slug}/pertanyaan", ['dimensi' => 'makna', 'urutan' => 50, 'teks' => 'Soal uji purpose.', 'terbalik' => '1', 'aktif' => '1'])
+            ->assertRedirect();
+        $barunya = Pertanyaan::where('teks', 'Soal uji purpose.')->first();
+        $this->assertTrue($barunya->terbalik);
+        $this->assertNull($barunya->kutub);
+        $this->actingAs($admin)->post("/admin/modul/{$purpose->slug}/pertanyaan", ['dimensi' => 'bukan-area', 'urutan' => 1, 'teks' => 'x'])
+            ->assertSessionHasErrors('dimensi');
+
+        // Pertanyaan tidak bisa diakses lewat modul lain (IDOR guard).
+        $this->actingAs($admin)->get("/admin/modul/{$purpose->slug}/pertanyaan/{$barunya->id}/ubah")->assertOk();
+        $this->actingAs($admin)->get("/admin/modul/{$kepribadian->slug}/pertanyaan/{$barunya->id}/ubah")->assertNotFound();
 
         // Pengaturan pembayaran.
         $this->actingAs($admin)->get('/admin/pembayaran')->assertOk()->assertSee('API key cabang terpasang')->assertSee('webhooks/hub-qris/notification');

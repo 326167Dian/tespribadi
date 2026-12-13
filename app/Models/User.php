@@ -13,6 +13,11 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    /** Nilai bawaan saat model baru dibuat (sama dengan default kolom di database). */
+    protected $attributes = [
+        'aktif' => true,
+    ];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -25,7 +30,28 @@ class User extends Authenticatable
         'no_hp',
         'password',
         'is_admin',
+        'peran',
+        'aktif',
+        'terakhir_masuk_at',
     ];
+
+    public const PEMILIK = 'pemilik';
+    public const PETUGAS = 'petugas';
+
+    public const PERAN = [
+        self::PEMILIK => 'Pemilik',
+        self::PETUGAS => 'Petugas',
+    ];
+
+    public function pemilik(): bool
+    {
+        return $this->is_admin && $this->peran === self::PEMILIK;
+    }
+
+    public function labelPeran(): string
+    {
+        return self::PERAN[$this->peran] ?? '-';
+    }
 
     public function sesiTes(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
@@ -53,6 +79,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_admin' => 'boolean',
+            'aktif' => 'boolean',
+            'terakhir_masuk_at' => 'datetime',
         ];
     }
 }

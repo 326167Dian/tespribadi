@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Data\Area;
+use App\Data\Huruf;
+use App\Data\Kekuatan;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -34,5 +37,41 @@ class ModulTes extends Model
     public function hargaRupiah(): string
     {
         return 'Rp '.number_format($this->harga, 0, ',', '.');
+    }
+
+    /** Apakah modul ini pakai mekanisme kutub (dua huruf berlawanan), bukan skor per-area. */
+    public function pakaiKutub(): bool
+    {
+        return $this->kode === 'kepribadian';
+    }
+
+    /** Pilihan dimensi/area yang sah untuk butir pertanyaan modul ini, dipakai untuk form admin. */
+    public function opsiDimensi(): array
+    {
+        if ($this->kode === 'kepribadian') {
+            $hasil = [];
+            foreach (Huruf::DIMENSI as $kode => $info) {
+                $hasil[$kode] = "{$info['judul']} ({$kode}: {$info['kiri']}/{$info['kanan']})";
+            }
+
+            return $hasil;
+        }
+
+        if ($this->kode === 'kekuatan') {
+            return array_map(fn ($d) => $d['nama'], Kekuatan::DATA);
+        }
+
+        return array_map(fn ($d) => $d['nama'], Area::untukModul($this->kode));
+    }
+
+    /** Peta dimensi => [kutub kiri, kutub kanan] untuk modul kepribadian, dipakai JS form admin. */
+    public function petaKutub(): array
+    {
+        $peta = [];
+        foreach (Huruf::DIMENSI as $kode => $info) {
+            $peta[$kode] = [$info['kiri'], $info['kanan']];
+        }
+
+        return $peta;
     }
 }
